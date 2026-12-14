@@ -47,11 +47,6 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(22
 #warn{margin-top:14px;color:#ff9baa;font-size:13px;padding:10px 12px;background:rgba(251,113,133,.08);border:1px solid rgba(251,113,133,.18);border-radius:10px}
 .lobby-foot{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;margin-top:19px}
 .lobby-foot:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(69,214,160,.1)}
-#authWarn{margin-top:14px;color:#ff9baa;font-size:13px;padding:10px 12px;background:rgba(251,113,133,.08);border:1px solid rgba(251,113,133,.18);border-radius:10px}
-.account-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 8px}
-.account-status{display:inline-flex;align-items:center;gap:8px;color:#aaf1d5;font-size:12px}
-.account-status i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(69,214,160,.1)}
-.account-row .btn{padding:7px 10px;font-size:12px}
 
 /* Sala */
 #room{height:100%;min-height:100dvh;display:grid;grid-template:"top top" auto "stage chat" minmax(0,1fr) "bar bar" auto/minmax(0,1fr) 330px;overflow:hidden}
@@ -174,31 +169,15 @@ header .sp{flex:1}
 <main id="lobby">
   <div class="card">
     <div class="brand"><span class="logo">S</span><span class="brand-name">Salinha<span class="brand-caption">Seu espaço para estar junto</span></span></div>
-    <section id="authPanel">
-      <h1 id="authTitle">Entre na sua conta.</h1>
-      <p id="authDescription">Seu apelido fica salvo na conta e será usado automaticamente em todas as salas.</p>
-      <label for="login">LOGIN</label>
-      <input id="login" maxlength="24" placeholder="Seu login" autocomplete="username" spellcheck="false">
-      <label for="password">SENHA</label>
-      <input id="password" type="password" maxlength="128" placeholder="Sua senha" autocomplete="current-password">
-      <div id="nicknameField" class="hide">
-        <label for="nickname">APELIDO NA SALA</label>
-        <input id="nickname" maxlength="24" placeholder="Como os outros vão te ver" autocomplete="nickname">
-      </div>
-      <button id="authSubmit" class="btn go" type="button">Entrar <span aria-hidden="true">→</span></button>
-      <button id="authMode" class="btn" type="button" style="width:100%;margin-top:10px">Criar uma conta</button>
-      <div id="authWarn" class="hide" role="status" aria-live="polite"></div>
-    </section>
-    <section id="joinPanel" class="hide">
-      <h1>Olá, <span id="accountNickname"></span>.</h1>
-      <p>Seu apelido está salvo. Agora é só informar o código da sala.</p>
-      <div class="account-row"><span class="account-status"><i></i> Conta conectada</span><button id="logout" class="btn" type="button">Sair da conta</button></div>
-      <label for="code">CÓDIGO DA SALA</label>
-      <input id="code" maxlength="32" autocomplete="off" spellcheck="false">
-      <button id="go" class="btn go" type="button">Entrar na sala <span aria-hidden="true">→</span></button>
-      <div id="warn" class="hide" role="status" aria-live="polite">Microfone, câmera e tela só funcionam em HTTPS ou em localhost. Abra a Salinha por um endereço seguro.</div>
-      <div class="lobby-foot">Conexão protegida por HTTPS</div>
-    </section>
+    <h1>Conecte-se com seus amigos.</h1>
+    <p>Crie uma sala para conversar por voz e vídeo, compartilhar sua tela e jogar junto, de onde estiver.</p>
+    <label for="name">SEU NOME</label>
+    <input id="name" maxlength="24" placeholder="Como os outros vão te ver" autocomplete="nickname">
+    <label for="code">CÓDIGO DA SALA</label>
+    <input id="code" maxlength="32" autocomplete="off" spellcheck="false">
+    <button id="go" class="btn go">Entrar na sala <span aria-hidden="true">→</span></button>
+    <div id="warn" class="hide" role="status" aria-live="polite">Microfone, câmera e tela só funcionam em HTTPS ou em localhost. Abra a Salinha por um endereço seguro.</div>
+    <div class="lobby-foot">Conexão protegida por HTTPS</div>
   </div>
 </main>
 
@@ -250,7 +229,7 @@ header .sp{flex:1}
 </div>
 
 <script>
-// URL do servidor de salas (Render). Troque pelo endereço gerado no Render.
+// URL do servidor de salas. Substitua pela URL pública gerada na hospedagem Node.js.
 // Depois de publicar o backend Node.js, substitua pelo endereço HTTPS fornecido pelo host.
 const SERVER_URL = 'https://COLE-A-URL-DO-SERVIDOR-AQUI';
 const WS_URL = SERVER_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
@@ -273,119 +252,12 @@ function updateIconButton(button, icon, label) {
   button.setAttribute('aria-label', label);
 }
 let ws, me, ice = [], myName = '', desiredRoom = '';
-let authToken = localStorage.getItem('salinha-auth-token') || '';
-let authUser = null;
-let registerMode = false;
 let reconnectTimer = null, reconnectAttempts = 0, manualLeave = false;
 let main = new MediaStream();       // câmera + microfone (id fixo, avisado no "join")
 let screen = null, mic = null, cam = null;
 
 $('#code').value = new URLSearchParams(location.search).get('room') || 'sala-' + Math.random().toString(36).slice(2, 6);
 if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia) $('#warn').classList.remove('hide');
-
-async function apiRequest(path, { method = 'GET', body } = {}) {
-  const headers = {};
-  if (authToken) headers.Authorization = 'Bearer ' + authToken;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(SERVER_URL + path, {
-    method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store'
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.error || 'Não foi possível concluir a operação.');
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
-
-function showAuthError(message) {
-  const warning = $('#authWarn');
-  warning.textContent = message;
-  warning.classList.remove('hide');
-}
-
-function setAuthenticatedUser(user) {
-  authUser = user;
-  myName = user.nickname;
-  $('#authPanel').classList.add('hide');
-  $('#joinPanel').classList.remove('hide');
-  $('#accountNickname').textContent = user.nickname;
-}
-
-function showLogin() {
-  authUser = null;
-  myName = '';
-  authToken = '';
-  localStorage.removeItem('salinha-auth-token');
-  $('#room').classList.add('hide');
-  $('#lobby').classList.remove('hide');
-  $('#joinPanel').classList.add('hide');
-  $('#authPanel').classList.remove('hide');
-  $('#password').value = '';
-}
-
-async function restoreLogin() {
-  if (!authToken) return;
-  try {
-    const result = await apiRequest('/api/me');
-    setAuthenticatedUser(result.user);
-  } catch (error) {
-    showLogin();
-    showAuthError(error.status === 401
-      ? 'Sua sessão expirou. Entre novamente.'
-      : 'Não foi possível validar sua sessão. Confira a conexão com o servidor e entre novamente.');
-  }
-}
-
-$('#authMode').onclick = () => {
-  registerMode = !registerMode;
-  $('#authTitle').textContent = registerMode ? 'Crie sua conta.' : 'Entre na sua conta.';
-  $('#authDescription').textContent = registerMode
-    ? 'Crie seu login e escolha o apelido que será exibido nas salas.'
-    : 'Seu apelido fica salvo na conta e será usado automaticamente em todas as salas.';
-  $('#nicknameField').classList.toggle('hide', !registerMode);
-  $('#authSubmit').innerHTML = registerMode ? 'Criar conta <span aria-hidden="true">→</span>' : 'Entrar <span aria-hidden="true">→</span>';
-  $('#authMode').textContent = registerMode ? 'Já tenho uma conta' : 'Criar uma conta';
-  $('#password').autocomplete = registerMode ? 'new-password' : 'current-password';
-  $('#authWarn').classList.add('hide');
-};
-
-$('#password').addEventListener('keydown', event => { if (event.key === 'Enter') $('#authSubmit').click(); });
-$('#login').addEventListener('keydown', event => { if (event.key === 'Enter') $('#password').focus(); });
-$('#authSubmit').onclick = async () => {
-  const username = $('#login').value.trim();
-  const password = $('#password').value;
-  const nickname = $('#nickname').value.trim();
-  if (!username || !password) return showAuthError('Informe seu login e sua senha.');
-  if (registerMode && !nickname) return showAuthError('Escolha o apelido que será exibido nas salas.');
-  const button = $('#authSubmit');
-  button.disabled = true;
-  button.textContent = registerMode ? 'Criando conta…' : 'Entrando…';
-  $('#authWarn').classList.add('hide');
-  try {
-    const result = await apiRequest(registerMode ? '/api/register' : '/api/login', {
-      method: 'POST', body: { username, password, ...(registerMode ? { nickname } : {}) }
-    });
-    authToken = result.token;
-    localStorage.setItem('salinha-auth-token', authToken);
-    setAuthenticatedUser(result.user);
-    $('#password').value = '';
-  } catch (error) {
-    showAuthError(error.message);
-  } finally {
-    button.disabled = false;
-    button.innerHTML = registerMode ? 'Criar conta <span aria-hidden="true">→</span>' : 'Entrar <span aria-hidden="true">→</span>';
-  }
-};
-
-$('#logout').onclick = async () => {
-  try { await apiRequest('/api/logout', { method: 'POST', body: {} }); } catch (error) { console.warn('Falha ao encerrar sessão no servidor:', error); }
-  showLogin();
-  $('#authWarn').classList.add('hide');
-};
-
-restoreLogin();
 
 const send = m => {
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;
@@ -885,14 +757,6 @@ function onMsg(m) {
   if (m.type === 'error') {
     sys(m.message || 'O servidor informou um erro.');
     if (m.code === 'invalid_room') setConnectionStatus('disconnected', 'Sala inválida');
-    if (m.code === 'auth_required') {
-      manualLeave = true;
-      desiredRoom = '';
-      me = null;
-      showLogin();
-      showAuthError('Sua sessão expirou. Entre novamente para acessar a sala.');
-      setConnectionStatus('disconnected', 'Faça login');
-    }
     return;
   }
   if (m.type === 'welcome') {
@@ -963,7 +827,7 @@ function connectSocket() {
   socket.onopen = () => {
     if (socket !== ws) return;
     try {
-      socket.send(JSON.stringify({ type: 'join', room: desiredRoom, token: authToken, mainId: main.id }));
+      socket.send(JSON.stringify({ type: 'join', room: desiredRoom, name: myName, mainId: main.id }));
     } catch (error) { console.warn('Falha ao solicitar entrada na sala:', error); }
   };
   socket.onmessage = event => {
@@ -992,12 +856,12 @@ function connectSocket() {
 
 /* ---------- eventos ---------- */
 $('#go').onclick = async () => {
-  if (!authToken || !authUser) return showLogin();
-  myName = authUser.nickname;
+  myName = $('#name').value.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 24) || 'Convidado';
   desiredRoom = $('#code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
   if (!desiredRoom) return $('#code').focus();
   manualLeave = false;
   reconnectAttempts = 0;
+  $('#name').value = myName;
   $('#code').value = desiredRoom;
   $('#rcode').textContent = desiredRoom;
   $('#go').disabled = true;
@@ -1016,6 +880,9 @@ $('#go').onclick = async () => {
   }
   connectSocket();
 };
+$('#name').addEventListener('keydown', event => { if (event.key === 'Enter') $('#code').focus(); });
+$('#code').addEventListener('keydown', event => { if (event.key === 'Enter') $('#go').click(); });
+
 
 window.addEventListener('offline', () => {
   setConnectionStatus('disconnected', 'Sem internet');
