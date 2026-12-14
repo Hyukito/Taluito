@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salinha</title>
+<style>
+:root{--bg:#15121c;--sf:#1f1b29;--sf2:#2a2536;--ln:#342e43;--tx:#ece9f4;--mu:#9a93ad;--ac:#f2b950;--rd:#ff6b7a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.hide{display:none!important}
+input,select{width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:10px;padding:11px 12px}
+.btn{background:var(--sf2);border:1px solid var(--ln);border-radius:10px;padding:10px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover{border-color:var(--mu)}
+.btn.on{background:var(--ac);color:#1d1403;border-color:var(--ac)}
+.btn.muted{background:#3b1f2a;border-color:#74303f}
+.btn.leave{background:var(--rd);color:#2a0a10;border-color:var(--rd)}
+
+/* entrada */
+#lobby{min-height:100%;display:grid;place-items:center;padding:20px}
+.card{width:min(430px,100%);background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:30px}
+.card h1{margin:0 0 6px;font-size:30px;letter-spacing:-.03em}
+.card p{margin:0 0 22px;color:var(--mu)}
+.card label{display:block;font-size:13px;color:var(--mu);margin:14px 0 6px}
+.go{width:100%;justify-content:center;margin-top:24px;background:var(--ac);color:#1d1403;border-color:var(--ac);font-weight:600}
+#warn{margin-top:14px;color:var(--rd);font-size:13px}
+
+/* sala */
+#room{height:100%;display:grid;grid-template:"top top" auto "stage chat" minmax(0,1fr) "bar bar" auto/minmax(0,1fr) 320px}
+#room.nochat{grid-template-columns:minmax(0,1fr) 0}
+header{grid-area:top;display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ln)}
+header .sp{flex:1}
+header small{color:var(--mu)}
+#stage{grid-area:stage;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:12px;overflow:auto;align-content:start}
+.tile{position:relative;background:var(--sf);border:1px solid var(--ln);border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.tile.screen{grid-column:1/-1;order:-1;max-height:68vh;width:100%}
+.tile.screen video{object-fit:contain}
+.tile.me.cam video{transform:scaleX(-1)}
+.tile.novid video{visibility:hidden}
+.av{width:64px;height:64px;border-radius:50%;background:var(--ac);color:#1d1403;display:grid;place-items:center;font-size:28px;font-weight:700}
+.tile:not(.novid) .av,.tile.screen .av{display:none}
+.lbl{position:absolute;left:8px;bottom:8px;background:#000b;padding:3px 9px;border-radius:8px;font-size:13px;display:flex;gap:6px}
+.tools{position:absolute;right:8px;top:8px;display:flex;gap:6px;align-items:center;opacity:0;transition:opacity .15s}
+.tile:hover .tools,.tools:focus-within{opacity:1}
+.tools .btn{padding:4px 9px;background:#000b}
+.tools input{width:90px;padding:0}
+
+.chat{grid-area:chat;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--ln)}
+.nochat .chat{display:none}
+#log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{overflow-wrap:anywhere}
+.msg b{color:var(--ac);font-weight:600}
+.msg.sys{color:var(--mu);font-size:13px}
+.chat form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ln)}
+
+#bar{grid-area:bar;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:12px;border-top:1px solid var(--ln)}
+#bar select{width:auto;max-width:240px;padding:9px 10px}
+#hint{flex-basis:100%;text-align:center;color:var(--mu);font-size:13px}
+#picker{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:20}
+#picker>div{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:20px;width:min(760px,94vw);max-height:84vh;overflow:auto}
+#picker h2{margin:0 0 14px;font-size:18px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pgrid .btn{flex-direction:column;align-items:stretch;white-space:normal;text-align:left}
+.pgrid img{width:100%;border-radius:6px}
+
+@media(max-width:800px){
+  #room,#room.nochat{grid-template:"top" auto "stage" minmax(0,1fr) "bar" auto/minmax(0,1fr)}
+  .chat{position:fixed;left:0;right:0;top:50px;bottom:108px;background:var(--bg);z-index:5}
+}
+</style>
+</head>
+<body>
+
+<main id="lobby">
+  <div class="card">
+    <h1>Salinha</h1>
+    <p>Divida sua tela, converse por voz e vídeo e jogue com amigos na mesma sala.</p>
+    <label for="name">Seu nome</label>
+    <input id="name" maxlength="24" placeholder="Como os outros vão te ver" autocomplete="nickname">
+    <label for="code">Código da sala</label>
+    <input id="code" maxlength="32" autocomplete="off">
+    <button id="go" class="btn go">Entrar na sala</button>
+    <div id="warn" class="hide">Microfone, câmera e tela só funcionam em HTTPS ou em localhost. Abra a Salinha por um endereço seguro.</div>
+  </div>
+</main>
+
+<div id="room" class="hide">
+  <header>
+    <b>Sala <span id="rcode"></span></b>
+    <small id="count"></small>
+    <span class="sp"></span>
+    <button id="copy" class="btn">Copiar link de convite</button>
+  </header>
+  <section id="stage"></section>
+  <aside class="chat">
+    <div id="log"></div>
+    <form id="chatForm">
+      <input id="msg" maxlength="500" placeholder="Escreva uma mensagem" autocomplete="off">
+      <button class="btn">Enviar</button>
+    </form>
+  </aside>
+  <nav id="bar">
+    <button id="bMic" class="btn">🎤 Microfone</button>
+    <button id="bCam" class="btn">📷 Câmera</button>
+    <select id="qual" title="Qualidade da tela">
+      <option value="720p30">Tela 720p 30fps</option>
+      <option value="1080p30" selected>Tela 1080p 30fps</option>
+      <option value="1080p60">Tela 1080p 60fps</option>
+    </select>
+    <select id="aud" title="Áudio que acompanha a tela"></select>
+    <button id="bDev" class="btn" title="Atualizar lista de dispositivos de áudio">↻</button>
+    <button id="bScr" class="btn">🖥️ Compartilhar tela</button>
+    <button id="bChat" class="btn">💬 Chat</button>
+    <button id="bLeave" class="btn leave">Sair</button>
+    <div id="hint"></div>
+  </nav>
+</div>
+
+<script>
+// URL do servidor de salas (Render). Troque pelo endereço gerado no Render.
+const SERVER_URL = 'https://SEU-SERVIDOR.onrender.com';
+const WS_URL = SERVER_URL.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+
+const $ = s => document.querySelector(s);
+const RES = { '720p30': [1280, 720, 30], '1080p30': [1920, 1080, 30], '1080p60': [1920, 1080, 60] };
+const BITRATE = { '720p30': 3e6, '1080p30': 5e6, '1080p60': 8e6 };
+const tiles = new Map(), peers = new Map();
+const FF = /firefox/i.test(navigator.userAgent);                       // Firefox, Zen e derivados
+const NATIVE_AUDIO = /Chrome\//.test(navigator.userAgent) && !FF;      // Chrome, Edge, Brave, Electron
+let ws, me, ice = [], myName = '';
+let main = new MediaStream();       // câmera + microfone (id fixo, avisado no "join")
+let screen = null, mic = null, cam = null;
+
+$('#name').value = localStorage.getItem('salinha-nome') || '';
+$('#code').value = new URLSearchParams(location.search).get('room') || 'sala-' + Math.random().toString(36).slice(2, 6);
+if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia) $('#warn').classList.remove('hide');
+
+const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+const addLog = el => { const l = $('#log'); l.append(el); l.scrollTop = l.scrollHeight; };
+const sys = t => { const d = document.createElement('div'); d.className = 'msg sys'; d.textContent = t; addLog(d); };
+const count = () => $('#count').textContent = (peers.size + 1) + (peers.size ? ' pessoas' : ' pessoa') + ' na sala';
+
+/* ---------- peças da tela ---------- */
+function tile(key, kind, name, local) {
+  let t = tiles.get(key);
+  if (!t) {
+    const el = document.createElement('div');
+    el.className = 'tile ' + kind + (local ? ' me' : '');
+    el.innerHTML = '<video autoplay playsinline></video><div class="av"></div><div class="lbl"><span class="nm"></span><span class="mi"></span></div><div class="tools"></div>';
+    const video = el.querySelector('video'), tools = el.querySelector('.tools');
+    video.muted = !!local;                      // não ouvir a si mesmo
+    if (kind === 'screen' && !local) {
+      const r = document.createElement('input');
+      Object.assign(r, { type: 'range', min: 0, max: 1, step: .05, value: 1, title: 'Volume da transmissão' });
+      r.oninput = () => video.volume = r.value;
+      tools.append(r);
+    }
+    const fs = document.createElement('button');
+    fs.className = 'btn'; fs.textContent = '⛶'; fs.title = 'Tela cheia';
+    fs.onclick = () => el.requestFullscreen?.();
+    tools.append(fs);
+    $('#stage').append(el);
+    t = { el, video, nm: el.querySelector('.nm'), mi: el.querySelector('.mi'), av: el.querySelector('.av') };
+    tiles.set(key, t);
+  }
+  t.nm.textContent = (kind === 'screen' ? '🖥️ ' : '') + name;
+  return t;
+}
+const rm = k => { const t = tiles.get(k); if (t) { t.el.remove(); tiles.delete(k); } };
+
+function drawCam(p, local) {
+  const t = tile('cam:' + p.id, 'cam', p.name + (local ? ' (você)' : ''), local);
+  const s = local ? main : p.mainStream;
+  if (s && t.video.srcObject !== s) t.video.srcObject = s;
+  t.el.classList.toggle('novid', !p.cam);
+  t.av.textContent = (p.name[0] || '?').toUpperCase();
+  t.mi.textContent = p.mic ? '' : '🔇';
+}
+function drawScreen(p, local) {
+  const s = local ? screen : p.screenStream, k = 'screen:' + p.id;
+  if (!s || !s.getVideoTracks().length || (!local && p.screenId !== s.id)) return rm(k);
+  const t = tile(k, 'screen', p.name, local);
+  if (t.video.srcObject !== s) t.video.srcObject = s;
+}
+
+/* ---------- WebRTC (negociação perfeita, em malha) ---------- */
+function addPeer(info) {
+  const p = { ...info, mainStream: null, screenStream: null };
+  peers.set(p.id, p); drawCam(p); return p;
+}
+function connect(p, initiator) {
+  const pc = new RTCPeerConnection({ iceServers: ice });
+  const polite = me.id > p.id;
+  let making = false, ignore = false;
+  p.pc = pc;
+
+  pc.onnegotiationneeded = async () => {
+    try { making = true; await pc.setLocalDescription(); send({ type: 'signal', to: p.id, data: { description: pc.localDescription } }); }
+    catch (e) { console.warn(e); } finally { making = false; }
+  };
+  pc.onicecandidate = e => e.candidate && send({ type: 'signal', to: p.id, data: { candidate: e.candidate } });
+  pc.ontrack = ({ streams: [s] }) => {
+    if (!s) return;
+    if (s.id === p.mainId) p.mainStream = s; else p.screenStream = s;
+    drawCam(p); drawScreen(p);
+  };
+  pc.oniceconnectionstatechange = () => { if (pc.iceConnectionState === 'failed') pc.restartIce(); };
+
+  p.sig = async ({ description: d, candidate: c }) => {
+    try {
+      if (d) {
+        const collision = d.type === 'offer' && (making || pc.signalingState !== 'stable');
+        ignore = !polite && collision;
+        if (ignore) return;
+        await pc.setRemoteDescription(d);
+        if (d.type === 'offer') { await pc.setLocalDescription(); send({ type: 'signal', to: p.id, data: { description: pc.localDescription } }); }
+      } else if (c) {
+        try { await pc.addIceCandidate(c); } catch (e) { if (!ignore) throw e; }
+      }
+    } catch (e) { console.warn(e); }
+  };
+
+  main.getTracks().forEach(t => pc.addTrack(t, main));
+  if (screen) screen.getTracks().forEach(t => tune(pc.addTrack(t, screen), t));
+  if (initiator) pc.createDataChannel('ping');  // dispara a primeira negociação mesmo sem mídia
+}
+function sendTrack(track, stream) {
+  peers.forEach(p => p.pc && tune(p.pc.addTrack(track, stream), track));
+}
+function unsend(stream) {
+  const ts = stream.getTracks();
+  peers.forEach(p => p.pc && p.pc.getSenders().forEach(s => s.track && ts.includes(s.track) && p.pc.removeTrack(s)));
+}
+function tune(sender, track) {                  // limita o bitrate da tela conforme a qualidade escolhida
+  if (track.kind !== 'video' || !screen || !screen.getTracks().includes(track)) return;
+  [800, 3000].forEach(ms => setTimeout(async () => {
+    try {
+      const prm = sender.getParameters();
+      if (!prm.encodings?.length) prm.encodings = [{}];
+      prm.encodings[0].maxBitrate = BITRATE[$('#qual').value];
+      await sender.setParameters(prm);
+    } catch {}
+  }, ms));
+}
+
+/* ---------- controles ---------- */
+function pushState() {
+  me.cam = !!cam; me.mic = !!(mic && mic.enabled);
+  send({ type: 'state', cam: me.cam, mic: me.mic, screenId: screen ? screen.id : null });
+  drawCam(me, true);
+  $('#bMic').classList.toggle('on', me.mic);
+  $('#bMic').classList.toggle('muted', !!mic && !me.mic);
+  $('#bCam').classList.toggle('on', me.cam);
+  $('#bScr').classList.toggle('on', !!screen);
+  $('#bScr').textContent = screen ? '🖥️ Parar transmissão' : '🖥️ Compartilhar tela';
+}
+async function toggleMic() {
+  if (!mic) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      mic = s.getAudioTracks()[0]; main.addTrack(mic); sendTrack(mic, main);
+    } catch { return sys('Não foi possível acessar o microfone. Verifique a permissão do navegador.'); }
+  } else mic.enabled = !mic.enabled;           // mutar sem renegociar
+  pushState();
+}
+async function toggleCam() {
+  if (!cam) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      cam = s.getVideoTracks()[0]; main.addTrack(cam); sendTrack(cam, main);
+    } catch { return sys('Não foi possível acessar a câmera. Verifique a permissão do navegador.'); }
+  } else {
+    const gone = new MediaStream([cam]); unsend(gone);
+    cam.stop(); main.removeTrack(cam); cam = null;
+  }
+  pushState();
+}
+async function toggleScreen() {
+  if (screen) return stopScreen();
+  const mode = $('#aud').value, [w, h, f] = RES[$('#qual').value];
+  const nativeAudio = NATIVE_AUDIO && (mode === 'window' || mode === 'system');
+  if (window.desktop) {                         // app de desktop: seletor próprio de tela/janela
+    const id = await pickSource(); if (!id) return;
+    desktop.pick(id, mode === 'system');
+  }
+  const opts = { video: { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: f } }, audio: false };
+  if (nativeAudio) {                            // Chrome/Edge: o próprio navegador captura o áudio
+    opts.audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    if (mode === 'window') opts.windowAudio = 'window';   // só o programa escolhido (Chrome 141+)
+    else { opts.systemAudio = 'include'; opts.windowAudio = 'system'; opts.restrictOwnAudio = true; }
+  }
+  try { screen = await navigator.mediaDevices.getDisplayMedia(opts); } catch { screen = null; return; }
+  if (mode.startsWith('dev:')) {                // qualquer navegador: dispositivo de áudio (ex.: cabo virtual)
+    try {
+      const a = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: mode.slice(4) },
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } });
+      screen.addTrack(a.getAudioTracks()[0]);
+    } catch { sys('Não foi possível abrir o dispositivo de áudio escolhido.'); }
+  }
+  const v = screen.getVideoTracks()[0];
+  v.contentHint = 'motion';                     // prioriza fluidez (jogos e vídeos)
+  v.onended = stopScreen;                       // botão "Parar compartilhamento" do navegador
+  screen.getTracks().forEach(t => sendTrack(t, screen));
+  drawScreen(me, true); pushState(); reportAudio();
+}
+function reportAudio() {
+  if ($('#aud').value === 'none') return;
+  sys(screen.getAudioTracks().length ? 'Transmitindo com áudio.' : 'O navegador não enviou áudio. ' +
+    (FF ? 'No Firefox/Zen use um dispositivo de áudio virtual (veja a dica abaixo da barra).'
+        : 'No seletor do navegador, escolha uma janela ou aba que ofereça áudio e marque "Compartilhar áudio".'));
+}
+async function refreshDevices(unlock) {         // nomes dos dispositivos só aparecem após permissão de microfone
+  let devs = [];
+  try {
+    if (unlock) (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
+    devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && d.label);
+  } catch {}
+  const a = $('#aud'), keep = a.value, add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; a.append(o); };
+  a.innerHTML = '';
+  add('none', 'Tela sem áudio');
+  if (NATIVE_AUDIO && !window.desktop) add('window', 'Áudio só do programa escolhido');
+  if (NATIVE_AUDIO) add('system', 'Áudio do sistema inteiro');
+  devs.forEach(d => add('dev:' + d.deviceId, 'Dispositivo: ' + d.label));
+  if ([...a.options].some(o => o.value === keep)) a.value = keep;
+}
+function initAudio() {
+  $('#hint').textContent = window.desktop
+    ? 'No app, "sistema inteiro" envia todo o áudio do PC, inclusive a voz dos amigos. Para um programa só, use um cabo de áudio virtual (↻ lista os dispositivos).'
+    : FF ? 'Firefox/Zen não capturam áudio da tela. Para escolher programas, envie o áudio deles a um cabo virtual (VB-Cable, BlackHole), clique em ↻ e selecione-o aqui.'
+         : 'Para enviar só o áudio de um programa, escolha "só do programa" e selecione a janela dele ao compartilhar. Requer Chrome ou Edge 141+.';
+  refreshDevices(false);
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshDevices(false));
+  $('#bDev').onclick = () => refreshDevices(true);
+}
+function pickSource() {
+  return new Promise(async res => {
+    const ov = document.createElement('div'); ov.id = 'picker';
+    const box = document.createElement('div'), grid = document.createElement('div');
+    box.innerHTML = '<h2>O que você quer transmitir?</h2>'; grid.className = 'pgrid';
+    box.append(grid); ov.append(box); document.body.append(ov);
+    const done = v => { ov.remove(); res(v); };
+    ov.onclick = e => e.target === ov && done(null);
+    (await desktop.sources()).forEach(src => {
+      const b = document.createElement('button'), i = new Image(), n = document.createElement('span');
+      b.className = 'btn'; i.src = src.thumb; n.textContent = src.name;
+      b.append(i, n); b.onclick = () => done(src.id); grid.append(b);
+    });
+  });
+}
+function stopScreen() {
+  if (!screen) return;
+  unsend(screen); screen.getTracks().forEach(t => t.stop());
+  screen = null; rm('screen:' + me.id); pushState();
+}
+
+/* ---------- mensagens do servidor ---------- */
+function onMsg(m) {
+  if (m.type === 'full') { alert('Sala cheia (máximo de 8 pessoas).'); return location.reload(); }
+  if (m.type === 'welcome') {
+    me = { id: m.id, name: myName, cam: false, mic: false };
+    $('#lobby').classList.add('hide'); $('#room').classList.remove('hide');
+    if (innerWidth < 800) $('#room').classList.add('nochat');
+    drawCam(me, true);
+    m.peers.forEach(i => connect(addPeer(i), true));
+    count(); sys('Você entrou na sala.');
+  } else if (m.type === 'join') {
+    connect(addPeer(m.peer), false); sys(m.peer.name + ' entrou.'); count();
+  } else if (m.type === 'leave') {
+    const p = peers.get(m.id); if (!p) return;
+    p.pc && p.pc.close(); rm('cam:' + p.id); rm('screen:' + p.id); peers.delete(p.id);
+    sys(p.name + ' saiu.'); count();
+  } else if (m.type === 'state') {
+    const p = peers.get(m.peer.id); if (!p) return;
+    Object.assign(p, { cam: m.peer.cam, mic: m.peer.mic, screenId: m.peer.screenId });
+    drawCam(p); drawScreen(p);
+  } else if (m.type === 'signal') {
+    peers.get(m.from)?.sig(m.data);
+  } else if (m.type === 'chat') {
+    const d = document.createElement('div'); d.className = 'msg';
+    const b = document.createElement('b'); b.textContent = m.from === me.id ? 'Você' : m.name;
+    d.append(b, ': ' + m.text); addLog(d);
+  }
+}
+
+/* ---------- eventos ---------- */
+$('#go').onclick = async () => {
+  myName = ($('#name').value.trim() || 'Convidado').slice(0, 24);
+  const room = $('#code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (!room) return $('#code').focus();
+  localStorage.setItem('salinha-nome', myName);
+  try { ice = await (await fetch(SERVER_URL + '/ice')).json(); }
+  catch (e) {
+    console.warn('Não foi possível carregar os servidores ICE:', e);
+    ice = [{ urls: 'stun:stun.l.google.com:19302' }];
+  }
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => send({ type: 'join', room, name: myName, mainId: main.id });
+  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onclose = () => me && sys('Conexão com o servidor perdida. Recarregue a página para voltar.');
+  history.replaceState(null, '', '?room=' + room);
+  $('#rcode').textContent = room;
+};
+initAudio();
+$('#bMic').onclick = toggleMic;
+$('#bCam').onclick = toggleCam;
+$('#bScr').onclick = toggleScreen;
+$('#bChat').onclick = () => $('#room').classList.toggle('nochat');
+$('#bLeave').onclick = () => { ws && ws.close(); location.href = location.pathname; };
+$('#copy').onclick = async e => {
+  try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Link copiado'; }
+  catch { e.target.textContent = 'Copie o endereço da barra do navegador'; }
+  setTimeout(() => e.target.textContent = 'Copiar link de convite', 2000);
+};
+$('#chatForm').onsubmit = e => {
+  e.preventDefault();
+  const t = $('#msg').value.trim(); if (!t) return;
+  send({ type: 'chat', text: t }); $('#msg').value = '';
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "salinha",
+  "version": "1.1.0",
+  "description": "Salas com compartilhamento de tela, áudio, vídeo e chat em tempo real (WebRTC)",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "app": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": { "ws": "^8.18.0" },
+  "devDependencies": { "electron": "^38.0.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "com.salinha.app",
+    "productName": "Salinha",
+    "files": ["electron/**", "server.js", "index.html", "package.json"],
+    "win": { "target": "portable" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  }
+}
